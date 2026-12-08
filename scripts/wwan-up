@@ -6,9 +6,16 @@ set -uo pipefail
 # accepts an attach (until then open_xdatachannel.py fails with "Attach failed again"). A failed
 # attach exits before anything is configured, so retrying is safe.
 for ((i = 0; i < 30; i++)); do
-  [[ -e /dev/wwan0xmmrpc0 ]] && break
+  [[ -e /dev/wwan0xmmrpc0 && -d /proc/sys/net/ipv6/conf/wwan0 ]] && break
   sleep 1
 done
+
+# Keep IPv6 off the 4G link, as the IPv4 route's metric 1000 keeps IPv4 on other links. Its metric
+# could not do the same for IPv6: on a network without global IPv6 (common on Wi-Fi) the default
+# route from the 4G network's router advertisements is the only one, so all IPv6 traffic, metered
+# and possibly blocked, would leave over 4G. wwan-down's reset recreates wwan0, so set it each time.
+sysctl -qw net.ipv6.conf.wwan0.accept_ra_defrtr=0
+ip -6 route flush dev wwan0 proto ra 2>/dev/null
 
 for ((attempt = 1; ; attempt++)); do
   # The APN comes from /etc/xmm7360, which open_xdatachannel.py reads by default
